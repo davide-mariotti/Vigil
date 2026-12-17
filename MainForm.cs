@@ -28,11 +28,27 @@ namespace VigilApp
             Text = "Vigil";
             Icon = L.AppIcon(new Size(32, 32));
             BackColor = Bg;
-            StartPosition = FormStartPosition.CenterScreen;
-            float dpi;
-            using (var g = CreateGraphics()) dpi = g.DpiX / 96f;   // the exe is DPI aware: sizes in real pixels
-            ClientSize = new Size((int)(1180 * dpi), (int)(820 * dpi));
-            MinimumSize = new Size((int)(760 * dpi), (int)(560 * dpi));
+            StartPosition = FormStartPosition.Manual;   // SetVisibleCore places it, every time it opens
+        }
+
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point pt, uint flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
+        // Every time it opens: centred on the screen with the mouse, sized for that screen's scaling.
+        // CenterScreen can't do it: the window is created hidden at startup, for the tray, and shown later.
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && !Visible && WindowState == FormWindowState.Normal)
+            {
+                var pt = Cursor.Position;
+                var area = Screen.FromPoint(pt).WorkingArea;
+                uint dx, dy;
+                float dpi = GetDpiForMonitor(MonitorFromPoint(pt, 2), 0, out dx, out dy) == 0 ? dx / 96f : 1f;   // MONITOR_DEFAULTTONEAREST, MDT_EFFECTIVE_DPI
+                MinimumSize = new Size((int)(760 * dpi), (int)(560 * dpi));
+                var size = SizeFromClientSize(new Size(Math.Min((int)(1180 * dpi), area.Width * 92 / 100), Math.Min((int)(820 * dpi), area.Height * 88 / 100)));
+                Bounds = new Rectangle(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height);
+            }
+            base.SetVisibleCore(value);
         }
 
         [DllImport("dwmapi.dll")]
